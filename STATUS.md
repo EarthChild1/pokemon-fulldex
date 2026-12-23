@@ -2,7 +2,7 @@
 
 Written for: the project owner, to pick up the next step.
 
-Updated 21 November 2026. Branch `feature/pmd-explorers-of-sky`. Pushed to origin.
+Updated 23 December 2026. Branch `feature/pmd-explorers-of-sky`. Pushed to origin.
 
 **Core rule (owner's):** commit and push after every change.
 
@@ -319,6 +319,50 @@ mirror, stretch, black block or banding (where, when); second screen size and hi
    open.
 8. Fast forward on and off.
 Then I pull `game.log` and logcat.
+
+## Phase 2 (Windows and Linux), from 28 November 2026
+
+- **The developer's repository moved.** `mamesj/pokemon-fulldex` is now a stub (`3603fea`, 26 November: "FullDex has
+  moved to mamesj/fulldex", history reset to one commit). The developer's `main` is at `https://github.com/mamesj/fulldex`
+  (head `8810412`, 27 November), which continues from `e0de264` (189 commits on). Added as remote `fulldex`, fetch only
+  (push `DISABLED`). Phase 3 ports onto `fulldex/main`.
+- **Task 2.1 (gate passed):** `cda1f42`, docs/EOS-NOTES.md "The PC build (Windows and Linux)": every place a DS game is
+  known to the PC build, against Black 2 and Platinum. Missing only the PC README's line and the README's platforms.
+  The screen-size check (prompt section 3): no fixed or phone size in the game's code; nothing changed.
+- **Task 2.2:** `316669c` the PC README lists the game. The function table is copied into `data/funcs` as Platinum's is
+  (kept in the repository, made by `tools/pmd/funcmap.py` from pmdsky-debug `80f28e0`), and both content checks allow
+  it. **Gate not yet passed:** the Linux build was cut off by the session's end on 28 November, and since then WSL is
+  not available on this PC (below).
+- Found for task 2.3: the developer's launcher test hooks, `SSR_LIST_SHOT=<bmp>` (a picture of the list),
+  `SSR_LIST_PICK=C2SE` (that game chosen) and `SSR_TEST_ARGS` (more arguments for it, e.g. `--frames`, `--input`).
+
+## Audit fixes (23 December 2026)
+
+An audit of the branch's own code (about 5,400 lines), then each finding fixed, committed and pushed:
+- `e56432f` the panel steps aside for windows on the screen under it (it took the bottom screen's windows always; in
+  the personality test's result the top screen is large).
+- `f02833a` the `SSR_VRAMW` write watch taken out of melonDS (a check on every ARM9 write, for every game; research
+  done). `melonDS/` is now exactly the developer's again (`git diff 4607874 -- melonDS` empty).
+- `808f533` **the Windows build compiles again**: `windows.h` defines `near` as nothing, and `widefill.h` had a lambda
+  called `near` (MinGW: `widefill.h:371: expected unqualified-id before '='`). Found by the checks below.
+- `5821e32` the large screen's hold and the panel's cover moved from `main()` into `pmd.h` (`LargeNow`, `LargeHold`,
+  `PanelCovered`, `LogWindows`), with unit tests in `tests/test_pmd_panel.cpp`; `main.cpp` 51 lines fewer.
+- `01ac22a` the `SSR_BGMAP_DUMP` dump moved into `wide2d.h` (`DumpMaps`).
+- `60818e9` one blank-screen check (`ActivityFocus::Blank`).
+
+How these were checked (Windows 11, this PC; **WSL not available**, so no full build, no headless run, no APK):
+- `frontend/main.cpp` and the restored melonDS files syntax-checked as the arm64 APK compiles them (NDK 28 clang,
+  `--target=aarch64-linux-android24 -fsyntax-only`, the APK build's defines and include paths) and as the Windows PC
+  build would (MSYS2 MinGW g++ 12, `_WIN32`, SDL's own headers): both clean. The Windows check fails on the old
+  `widefill.h`, so it does see that error.
+- ROM-free tests built with MinGW g++ and run on Windows: `test_pmd_panel` (with the new cases), `test_pmd_ground`,
+  `test_widefill`, `test_generic_game`: all pass. ROM-gated tests not run (they need the Linux headless build).
+
+**Blocked: WSL.** This PC is now Windows 11 (build 26300); `wsl.exe` says "The Windows Subsystem for Linux is not
+installed". The Windows feature is on and the Ubuntu-24.04 registration still points at `D:\WSL\Ubuntu-24.04` (its
+files are there), but the WSL program itself is missing. Every build (the APK, the Linux PC package, the headless
+harness) runs in WSL. Installing WSL puts it on drive C:, which the owner's rules keep for nothing of the project: the
+owner's decision.
 
 ## 1. Setup (15 November)
 
