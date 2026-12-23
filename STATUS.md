@@ -364,6 +364,22 @@ files are there), but the WSL program itself is missing. Every build (the APK, t
 harness) runs in WSL. Installing WSL puts it on drive C:, which the owner's rules keep for nothing of the project: the
 owner's decision.
 
+**APK built on Windows instead (23 December, without WSL; nothing installed on C:).** The owner declined installing WSL.
+The developer's `tools/android/build_all.sh`, run under Git Bash with a copy adapted for Windows
+(`D:\WSL\scratch\p2\build_all_win.sh`, never committed; driver `apk_win.sh`): the repository path set by hand,
+the Windows NDK `llvm-strip.exe`, separate build folders (`build-androidwin-all-*`, `build-sdl2win-*`, so the WSL
+builds' caches stay as they were), `find` paths made relative (the unquoted expansions split on the space in
+"APPS DEV"), Git Bash's path conversion kept off the sparse-checkout patterns, and `d8` from build-tools 36 (build-tools
+34's `d8` crashes on classes from JDK 21's `javac`; WSL had JDK 17). The SDK packages the script pins were added to the
+SDK on D: (`D:\AI\DevTools\android-sdk`: build-tools 34.0.0, android-34, NDK 27.2.12479018, CMake 3.30.5 with Ninja).
+- `D:\WSL\scratch\p1\apk\eos-audit1.apk` (code `60818e9`; SHA-256 `41f2a24ce910f6ae...`): arm64-v8a and x86_64,
+  package `io.github.mamesj.pokemonds`, minSdk 24, APK v2 signature with **the same certificate as before**
+  (`803d1e5f...2632`, the key from the WSL home, read in place), 16 KB alignment OK for all four libraries, the content
+  check passed, `assets/funcs/C2SE.txt` with `GetKeyboardStatus`, no `.nds`/`.sav`.
+- **Emulator check** (`eos_api37`, Android 17, x86_64, ES 3.0; installed with `-r`): from the launcher (`SSR_LIST_PICK=C2SE`)
+  into the intro, 2400 frames: the table loaded, ground mode at 279, side fill built and drawn (`[wide2d] 86 columns a side:
+  mean 2.2-2.5 ms`), WORLD ON GPU falling back as expected, `[exit] done`, no crash in logcat. Not on the phone yet.
+
 ## 1. Setup (15 November)
 
 - Repo `d:\AI\APPS DEV\pokemon-fulldex`, branch `main`. Build in WSL1 Ubuntu 24.04 on `D:\WSL\Ubuntu-24.04`
