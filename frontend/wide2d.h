@@ -972,4 +972,54 @@ inline bool Render(melonDS::NDS& nds, int unitNum, const uint32_t* screen, int e
     return true;
 }
 
+// Diagnostics (SSR_BGMAP_DUMP=1, with each screenshot): every tiled background's whole map as video
+// memory has it, and its registers: what the game has put beside the screen. And a layer's map in
+// main RAM (`sources`, pmdground.h), drawn with the tiles in video memory now. `png(name, pixels, w, h)`
+// writes a picture beside the screenshots (bgmap_<frame>_<unit><bg>.png, srcmap_...).
+template <class Png>
+inline void DumpMaps(melonDS::NDS& nds, unsigned frame, const ChunkSource sources[4], Png png)
+{
+    auto& r2d = static_cast<melonDS::GPU2D::SoftRenderer&>(nds.GPU.GetRenderer2D());
+    for (int unit = 0; unit < 2; unit++)
+    {
+        const melonDS::GPU2D::Unit& u = unit == 0 ? nds.GPU.GPU2D_A : nds.GPU.GPU2D_B;
+        fprintf(stderr, "[bgmap] frame %u unit %c dispcnt %08X bgcnt %04X %04X %04X %04X scroll0 %d,%d %d,%d %d,%d %d,%d\n",
+            frame, unit == 0 ? 'A' : 'B', u.DispCnt, u.BGCnt[0], u.BGCnt[1], u.BGCnt[2], u.BGCnt[3],
+            r2d.LineScroll[unit][0][0][0], r2d.LineScroll[unit][0][0][1], r2d.LineScroll[unit][0][1][0], r2d.LineScroll[unit][0][1][1],
+            r2d.LineScroll[unit][0][2][0], r2d.LineScroll[unit][0][2][1], r2d.LineScroll[unit][0][3][0], r2d.LineScroll[unit][0][3][1]);
+        fprintf(stderr, "[bgmap]   win0 x %d-%d y %d-%d win1 x %d-%d y %d-%d wincnt %02X %02X %02X %02X bldcnt %04X eva %d evb %d evy %d master %04X\n",
+            u.Win0Coords[0], u.Win0Coords[1], u.Win0Coords[2], u.Win0Coords[3], u.Win1Coords[0], u.Win1Coords[1], u.Win1Coords[2],
+            u.Win1Coords[3], u.WinCnt[0], u.WinCnt[1], u.WinCnt[2], u.WinCnt[3], u.BlendCnt, u.EVA, u.EVB, u.EVY, u.MasterBrightness);
+        Layer ls[4];
+        const int n = TextLayers(nds, unit, ls);
+        for (int i = 0; i < n; i++)
+        {
+            std::vector<uint32_t> map = DrawMap(nds, unit, ls[i], r2d.PalSnap[unit]);
+            char mname[64];
+            snprintf(mname, sizeof(mname), "/bgmap_%06u_%c%d.png", frame, unit == 0 ? 'A' : 'B', ls[i].num);
+            png(mname, map.data(), ls[i].mapW, ls[i].mapH);
+            // And a layer's map in main RAM (pmdground.h), drawn with the tiles in video
+            // memory now: srcmap_<frame>_<unit><bg>.png.
+            const ChunkSource& s = sources[ls[i].num];
+            if (s.on && s.widthTiles > 0 && s.heightTiles > 0)
+            {
+                const int w = s.widthTiles * 8, h = s.heightTiles * 8;
+                std::vector<uint32_t> img((size_t)w * h);
+                BgVram v{ &nds, unit };
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        uint16_t e;
+                        int idx = s.Entry(x >> 3, y >> 3, e) ? TilePixel(v, ls[i], e, x & 7, y & 7) : 0;
+                        melonDS::u16 c;
+                        memcpy(&c, r2d.PalSnap[unit] + idx * 2, 2);
+                        img[(size_t)y * w + x] = idx ? Rgb(c) : 0xFF00FF;
+                    }
+                snprintf(mname, sizeof(mname), "/srcmap_%06u_%c%d.png", frame, unit == 0 ? 'A' : 'B', ls[i].num);
+                png(mname, img.data(), w, h);
+            }
+        }
+    }
+}
+
 } // namespace Wide2D

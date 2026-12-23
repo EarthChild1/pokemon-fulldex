@@ -11804,52 +11804,9 @@ int main(int argc, char** argv)
             snprintf(lname, sizeof(lname), "/layers_%06u.png", frame);
             WritePNG(opt.shotDir + lname, img.data(), 256, 384);
         }
-        if (wantShot && getenv("SSR_BGMAP_DUMP"))
-        {
-            // Diagnostics: every tiled background's whole map as video memory has it, and its
-            // registers (wide2d.h): what the game has put beside the screen.
-            auto& r2d = static_cast<GPU2D::SoftRenderer&>(nds->GPU.GetRenderer2D());
-            for (int unit = 0; unit < 2; unit++)
-            {
-                const GPU2D::Unit& u = unit == 0 ? nds->GPU.GPU2D_A : nds->GPU.GPU2D_B;
-                fprintf(stderr, "[bgmap] frame %u unit %c dispcnt %08X bgcnt %04X %04X %04X %04X scroll0 %d,%d %d,%d %d,%d %d,%d\n",
-                    frame, unit == 0 ? 'A' : 'B', u.DispCnt, u.BGCnt[0], u.BGCnt[1], u.BGCnt[2], u.BGCnt[3],
-                    r2d.LineScroll[unit][0][0][0], r2d.LineScroll[unit][0][0][1], r2d.LineScroll[unit][0][1][0], r2d.LineScroll[unit][0][1][1],
-                    r2d.LineScroll[unit][0][2][0], r2d.LineScroll[unit][0][2][1], r2d.LineScroll[unit][0][3][0], r2d.LineScroll[unit][0][3][1]);
-                fprintf(stderr, "[bgmap]   win0 x %d-%d y %d-%d win1 x %d-%d y %d-%d wincnt %02X %02X %02X %02X bldcnt %04X eva %d evb %d evy %d master %04X\n",
-                    u.Win0Coords[0], u.Win0Coords[1], u.Win0Coords[2], u.Win0Coords[3], u.Win1Coords[0], u.Win1Coords[1], u.Win1Coords[2],
-                    u.Win1Coords[3], u.WinCnt[0], u.WinCnt[1], u.WinCnt[2], u.WinCnt[3], u.BlendCnt, u.EVA, u.EVB, u.EVY, u.MasterBrightness);
-                Wide2D::Layer ls[4];
-                const int n = Wide2D::TextLayers(*nds, unit, ls);
-                for (int i = 0; i < n; i++)
-                {
-                    std::vector<uint32_t> map = Wide2D::DrawMap(*nds, unit, ls[i], r2d.PalSnap[unit]);
-                    char mname[64];
-                    snprintf(mname, sizeof(mname), "/bgmap_%06u_%c%d.png", frame, unit == 0 ? 'A' : 'B', ls[i].num);
-                    WritePNG(opt.shotDir + mname, map.data(), ls[i].mapW, ls[i].mapH);
-                    // And a layer's map in main RAM (pmdground.h), drawn with the tiles in video
-                    // memory now: srcmap_<frame>_<unit><bg>.png.
-                    const Wide2D::ChunkSource& s = pmdSources[ls[i].num];
-                    if (s.on && s.widthTiles > 0 && s.heightTiles > 0)
-                    {
-                        const int w = s.widthTiles * 8, h = s.heightTiles * 8;
-                        std::vector<uint32_t> img((size_t)w * h);
-                        Wide2D::BgVram v{ nds.get(), unit };
-                        for (int y = 0; y < h; y++)
-                            for (int x = 0; x < w; x++)
-                            {
-                                uint16_t e;
-                                int idx = s.Entry(x >> 3, y >> 3, e) ? Wide2D::TilePixel(v, ls[i], e, x & 7, y & 7) : 0;
-                                melonDS::u16 c;
-                                memcpy(&c, r2d.PalSnap[unit] + idx * 2, 2);
-                                img[(size_t)y * w + x] = idx ? Wide2D::Rgb(c) : 0xFF00FF;
-                            }
-                        snprintf(mname, sizeof(mname), "/srcmap_%06u_%c%d.png", frame, unit == 0 ? 'A' : 'B', ls[i].num);
-                        WritePNG(opt.shotDir + mname, img.data(), w, h);
-                    }
-                }
-            }
-        }
+        static const bool bgmapDump = getenv("SSR_BGMAP_DUMP") != nullptr;
+        if (wantShot && bgmapDump)
+            Wide2D::DumpMaps(*nds, frame, pmdSources, [&](const char* name, const uint32_t* px, int pw, int ph) { WritePNG(opt.shotDir + name, px, pw, ph); });
         if (wantShot && top && bot)
         {
             char name[64];
