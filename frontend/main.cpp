@@ -10785,7 +10785,7 @@ int main(int argc, char** argv)
                     const int nw = PmdFuncs::Windows(nds->MainRAM, nds->MainRAMMask, wins);
                     float px0, py0, px1, py1;
                     GenericComposer::PanelRect(view.width, genericComposer.panelSize, px0, py0, px1, py1);
-                    const int mainEngine = 1 - tu; // (the bottom screen's engine: 0 is A)
+                    const int mainEngine = pmdBig ? 1 - tu : tu; // (the large screen's engine, under the panel: 0 is A)
                     // (Two signals, either enough: the game's window list, and a window's body in the picture.)
                     covered = PmdFuncs::Covers(wins, nw, mainEngine, px0, py0, px1, py1) ||
                               PmdFuncs::WindowPixels(pmdBig ? bot : top, px0, py0, px1, py1);
