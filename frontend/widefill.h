@@ -368,7 +368,7 @@ inline void Build(const Job& job, Result& r)
         // Dialga's sky, whose clouds must carry on.)
         bool plainPic = false;
         uint32_t ground = 0;
-        auto near = [](uint32_t a, uint32_t b) {
+        auto alike = [](uint32_t a, uint32_t b) {
             return std::abs((int)(a >> 16) - (int)(b >> 16)) + std::abs((int)((a >> 8) & 0xFF) - (int)((b >> 8) & 0xFF)) +
                 std::abs((int)(a & 0xFF) - (int)(b & 0xFF)) <= 24;
         };
@@ -384,7 +384,7 @@ inline void Build(const Job& job, Result& r)
             ground = (uint32_t)(((top >> 8) & 0xF) * 16 + 8) << 16 | (uint32_t)(((top >> 4) & 0xF) * 16 + 8) << 8 | (uint32_t)((top & 0xF) * 16 + 8);
             int plain = 0;
             for (int y = row0; y < row1; y++)
-                for (int x = ra0; x < ra1; x++) plain += busy[(size_t)y * Wc + x] <= kPlainBusy && near(meanOf[(size_t)y * Wc + x], ground);
+                for (int x = ra0; x < ra1; x++) plain += busy[(size_t)y * Wc + x] <= kPlainBusy && alike(meanOf[(size_t)y * Wc + x], ground);
             plainPic = plain * 100 >= (ra1 - ra0) * (row1 - row0) * kPlainPercent;
         }
         for (int side = 0; side < 2; side++)
@@ -427,7 +427,7 @@ inline void Build(const Job& job, Result& r)
                     for (int sy = y0; sy <= y1; sy++)
                         for (int sx = x0; sx < x1; sx++)
                         {
-                            if (plainPic && (busy[(size_t)sy * Wc + sx] > kPlainBusy || !near(meanOf[(size_t)sy * Wc + sx], ground))) continue;
+                            if (plainPic && (busy[(size_t)sy * Wc + sx] > kPlainBusy || !alike(meanOf[(size_t)sy * Wc + sx], ground))) continue;
                             // The candidate's own neighbour inwards, in the picture, against the placed one.
                             const size_t ctx = (size_t)sy * Wc + (sx - dir);
                             int cost = sad(want, &(side ? rightCol : leftCol)[ctx * 32], false);
