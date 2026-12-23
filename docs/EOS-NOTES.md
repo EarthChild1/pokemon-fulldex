@@ -31,8 +31,9 @@ Diagnostics added for this work (environment variables, off by default):
 - `SSR_BGMAP_DUMP=1`: with each screenshot, `bgmap_<frame>_<unit><bg>.png` (every tiled layer's whole map
   as video memory holds it, transparent pixels magenta) and a log line with DISPCNT, BGCNT, scroll, the
   windows, BLDCNT and master brightness.
-- `SSR_VRAMW=0xLO-0xHI`: logs the ARM9 pc, lr, a stack scan for return addresses, and (for a DMA) the
-  source address of writes to that range of video memory or main RAM. Use with `--interp`.
+- `SSR_VRAMW=0xLO-0xHI` (used for the findings below, then removed: it was a hook on every ARM9 write in
+  melonDS's `NDS.cpp`; commit `316669c` and before have it): logged the ARM9 pc, lr, a stack scan for return
+  addresses, and (for a DMA) the source address of writes to that range of video memory or main RAM.
 - `SSR_PMD_WIDE=0`: leaves the game's drawing alone (pmdwide.h).
 - `SSR_WIDE2D_DEBUG=1`: prints, for line 100, each layer wide2d.h considers.
 

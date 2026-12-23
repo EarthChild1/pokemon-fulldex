@@ -2178,44 +2178,6 @@ int main(int argc, char** argv)
     // of the Pokemon games' layouts come on with it. See pmdWatchOn and pmd.h.)
     const bool funcWatchOn = !opt.funcs.empty() && !genericGame && funcWatch.Load(opt.funcs);
     const bool pmdWatchOn = !opt.funcs.empty() && genericGame && funcWatch.Load(opt.funcs);
-    // Test aid: SSR_VRAMW="0x0600F000-0x0600FFFF" prints the ARM9's pc and lr for writes to that
-    // range of video memory or main RAM (the first few from each pc), to find the code that fills a
-    // background's map. Use with --interp (the JIT can write video memory directly).
-    if (const char* vw = getenv("SSR_VRAMW"))
-    {
-        unsigned lo = 0, hi = 0;
-        if (sscanf(vw, "%x-%x", &lo, &hi) == 2)
-        {
-            melonDS::SsrVramWatch.Lo = lo;
-            melonDS::SsrVramWatch.Hi = hi;
-            melonDS::SsrVramWatch.User = nds.get();
-            melonDS::SsrVramWatch.Hook = [](void* user, melonDS::u32 addr, melonDS::u32 val, int bytes) {
-                static std::map<std::pair<melonDS::u32, melonDS::u32>, int> seen;
-                auto* n = (melonDS::NDS*)user;
-                const melonDS::u32 pc = n->ARM9.R[15], lr = n->ARM9.R[14];
-                // (A DMA copying: its source; the pc that started it is long gone.)
-                int dma = -1;
-                for (int i = 0; i < 4; i++)
-                    if (n->ARM9IORead32(0x040000B8 + i * 12) & 0x80000000) dma = i;
-                const melonDS::u32 src = dma >= 0 ? n->ARM9IORead32(0x040000B0 + dma * 12) : 0;
-                int& c = seen[{ pc, dma >= 0 ? src : lr }];
-                if (c++ < 4)
-                {
-                    fprintf(stderr, "[vramw] frame %u pc %08X lr %08X addr %08X val %0*X dma %d src %08X r0-r3 %08X %08X %08X %08X stack", n->NumFrames, pc,
-                        lr, addr, bytes * 2, val, dma, src, n->ARM9.R[0], n->ARM9.R[1], n->ARM9.R[2], n->ARM9.R[3]);
-                    // Words on the stack that could be return addresses (in code), nearest first.
-                    const melonDS::u32 sp = n->ARM9.R[13];
-                    for (melonDS::u32 a = sp; a < sp + 0x200; a += 4)
-                    {
-                        melonDS::u32 w = 0;
-                        n->ARM9.DataRead32(a, &w);
-                        if ((w >= 0x02000000 && w < 0x023C0000) || (w >= 0x01FF8000 && w < 0x02000000)) fprintf(stderr, " %X", w);
-                    }
-                    fprintf(stderr, "\n");
-                }
-            };
-        }
-    }
     // A SoulSilver build without the recompiled code (tools/soulsilver/tables_only.py) started
     // without --jit or --interp: the interpreter, rather than calling code that is not there.
     if (nds->ARM9.RecompEnable && !ref && rc_num_chunks && !rc_chunks[0].fn)
