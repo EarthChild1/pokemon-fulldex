@@ -6,10 +6,12 @@
 // (ActivityFocus).
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+#include "activity_focus.h"
 #include "funcwatch.h"
 
 struct PmdFuncs
@@ -167,6 +169,74 @@ struct PmdFuncs
             s = 1;
         }
         return s;
+    }
+
+    // The screen the game is played on in mode `m` this frame, as LargeScreen gives it (-1: the activity
+    // decides). The personality test: the screen with its windows (WindowScreen); between them the one
+    // shown (`bottomNow`), unless it is blank and the other is not, as with its opening lines.
+    static int LargeNow(Mode m, const uint8_t* ram, uint32_t mask, int topEngine, const uint32_t* top, const uint32_t* bot, bool bottomNow)
+    {
+        if (m != Quiz) return LargeScreen(m);
+        const int w = WindowScreen(ram, mask, topEngine);
+        return w >= 0 ? w : ActivityFocus::LargeUnlessBlank(bottomNow ? 1 : 0, top, bot, bottomNow);
+    }
+
+    // A new large screen from the mode only once it has been asked for kFrames frames in a row: as the
+    // naming keyboard opens or comes back from its question, the help's window on the top screen is up a
+    // few frames before the keyboard's, and the top screen was large for 4 or 5 frames between two of the
+    // keyboard's.
+    struct LargeHold
+    {
+        static constexpr int kFrames = 8;
+        int asked = -1, frames = 0;
+        // `forced`: the mode's large screen (-1: none); `want`: the screen wanted (true: the bottom one);
+        // `shown`: the one shown. Returns the screen to show.
+        bool Apply(int forced, bool want, bool shown)
+        {
+            if (forced < 0 || want == shown)
+            {
+                asked = -1;
+                return want;
+            }
+            frames = (int)want == asked ? frames + 1 : 1;
+            asked = want;
+            return frames < kFrames ? shown : want;
+        }
+    };
+
+    // Whether one of the game's windows is under the panel, x0..x1, y0..y1 over the large screen (engine
+    // `largeEngine`, its picture `large`): from the game's window list, or a window's body in the picture.
+    // (The large screen's engine, whichever screen that is: the bottom one's alone made the panel step
+    // aside in the personality test's result for a question window on the other screen.)
+    static bool PanelCovered(const uint8_t* ram, uint32_t mask, int largeEngine, const uint32_t* large, float x0, float y0, float x1, float y1)
+    {
+        Window w[kWindows];
+        const int n = Windows(ram, mask, w);
+        return Covers(w, n, largeEngine, x0, y0, x1, y1) || WindowPixels(large, x0, y0, x1, y1);
+    }
+
+    // Diagnostics (SSR_PMD_WINDOWS=1): the window list, when it changes, with each slot's bytes.
+    static void LogWindows(const uint8_t* ram, uint32_t mask, unsigned frame, bool covered)
+    {
+        static std::string last;
+        Window w[kWindows];
+        const int n = Windows(ram, mask, w);
+        std::string now;
+        for (int i = 0; i < n; i++)
+            now += " " + std::to_string(w[i].screen) + ":" + std::to_string(w[i].x0) + "," + std::to_string(w[i].y0) + "-" +
+                   std::to_string(w[i].x1) + "," + std::to_string(w[i].y1);
+        if (now != last)
+        {
+            fprintf(stderr, "[pmd] frame %u windows%s%s\n", frame, now.c_str(), covered ? " (panel covered)" : "");
+            for (int i = 0; i < kWindows; i++)
+            {
+                const uint8_t* b = ram + ((kWindowList + i * kWindowSize) & mask);
+                fprintf(stderr, "[pmd]   %2d:", i);
+                for (int k = 0; k < (int)kWindowSize; k++) fprintf(stderr, "%s%02X", k % 16 ? "" : " ", b[k]);
+                fprintf(stderr, "\n");
+            }
+        }
+        last = now;
     }
 
     static const char* Name(Mode m)

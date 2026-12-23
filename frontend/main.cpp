@@ -10643,32 +10643,10 @@ int main(int argc, char** argv)
                     fprintf(stderr, "[pmd] frame %u: %s\n", frame, PmdFuncs::Name(mode));
                     lastMode = mode;
                 }
-                int forced = PmdFuncs::LargeScreen(mode);
-                // (The personality test: the screen with its windows; between them the one shown, unless
-                // it is blank and the other is not, as with its opening lines.)
-                if (mode == PmdFuncs::Quiz)
-                {
-                    forced = PmdFuncs::WindowScreen(nds->MainRAM, nds->MainRAMMask, topUnitOf());
-                    if (forced < 0) forced = ActivityFocus::LargeUnlessBlank(focus.wantBottom ? 1 : 0, top, bot, focus.wantBottom);
-                }
+                const int forced = PmdFuncs::LargeNow(mode, nds->MainRAM, nds->MainRAMMask, topUnitOf(), top, bot, focus.wantBottom);
                 const bool active = activityFocus.Update(top, bot);
-                bool want = forced >= 0 ? forced == 1 : activityFocus.wantBottom;
-                // (A new large screen from the mode only once it has been asked for kLargeHold frames in a
-                // row: as the naming keyboard opens or comes back from its question, the help's window on
-                // the top screen is up a few frames before the keyboard's, and the top screen was large for
-                // 4 or 5 frames between two of the keyboard's.)
-                {
-                    constexpr int kLargeHold = 8;
-                    static int asked = -1, askedFrames = 0;
-                    if (forced >= 0 && want != focus.wantBottom)
-                    {
-                        askedFrames = (int)want == asked ? askedFrames + 1 : 1;
-                        asked = want;
-                        if (askedFrames < kLargeHold) want = focus.wantBottom;
-                    }
-                    else
-                        asked = -1;
-                }
+                static PmdFuncs::LargeHold largeHold; // (a new large screen from the mode once asked for 8 frames running)
+                const bool want = largeHold.Apply(forced, forced >= 0 ? forced == 1 : activityFocus.wantBottom, focus.wantBottom);
                 const bool changed = forced >= 0 ? want != focus.wantBottom : active;
                 activityFocus.wantBottom = want; // (from here on, if the mode is no longer known)
                 if (changed)
@@ -10743,34 +10721,11 @@ int main(int argc, char** argv)
                 bool covered = false;
                 if (pmdWatchOn)
                 {
-                    PmdFuncs::Window wins[PmdFuncs::kWindows];
-                    const int nw = PmdFuncs::Windows(nds->MainRAM, nds->MainRAMMask, wins);
                     float px0, py0, px1, py1;
                     GenericComposer::PanelRect(view.width, genericComposer.panelSize, px0, py0, px1, py1);
-                    const int mainEngine = pmdBig ? 1 - tu : tu; // (the large screen's engine, under the panel: 0 is A)
-                    // (Two signals, either enough: the game's window list, and a window's body in the picture.)
-                    covered = PmdFuncs::Covers(wins, nw, mainEngine, px0, py0, px1, py1) ||
-                              PmdFuncs::WindowPixels(pmdBig ? bot : top, px0, py0, px1, py1);
-                    if (getenv("SSR_PMD_WINDOWS"))
-                    {
-                        static std::string last;
-                        std::string now;
-                        for (int i = 0; i < nw; i++)
-                            now += " " + std::to_string(wins[i].screen) + ":" + std::to_string(wins[i].x0) + "," + std::to_string(wins[i].y0) + "-" +
-                                   std::to_string(wins[i].x1) + "," + std::to_string(wins[i].y1);
-                        if (now != last)
-                        {
-                            fprintf(stderr, "[pmd] frame %u windows%s%s\n", frame, now.c_str(), covered ? " (panel covered)" : "");
-                            for (int i = 0; i < PmdFuncs::kWindows; i++)
-                            {
-                                const uint8_t* w = nds->MainRAM + ((PmdFuncs::kWindowList + i * PmdFuncs::kWindowSize) & nds->MainRAMMask);
-                                fprintf(stderr, "[pmd]   %2d:", i);
-                                for (int b = 0; b < 0xE0; b++) fprintf(stderr, "%s%02X", b % 16 ? "" : " ", w[b]);
-                                fprintf(stderr, "\n");
-                            }
-                        }
-                        last = now;
-                    }
+                    covered = PmdFuncs::PanelCovered(nds->MainRAM, nds->MainRAMMask, pmdBig ? 1 - tu : tu, pmdBig ? bot : top, px0, py0, px1, py1);
+                    static const bool windowsTrace = getenv("SSR_PMD_WINDOWS") != nullptr;
+                    if (windowsTrace) PmdFuncs::LogWindows(nds->MainRAM, nds->MainRAMMask, frame, covered);
                 }
                 genericComposer.panelCovered = covered;
             }

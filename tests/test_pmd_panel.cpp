@@ -4,6 +4,7 @@
 // keyboard: a mode of its own, played on the touch screen, whose function is in the table.
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -62,13 +63,13 @@ int main(int argc, char** argv)
     PmdFuncs::Window menu = { 0, 16, 16, 64, 112 };      // the dungeon menu, left
     PmdFuncs::Window stairs = { 0, 88, 32, 240, 120 };   // the Stairs information window, reaching right
     PmdFuncs::Window help = { 1, 16, 16, 240, 176 };     // the top screen's help: the other engine
-    PmdFuncs::Window near = { 0, 120, 40, (int)x0 - 9, 80 }; // 9 pixels short of it: not over
+    PmdFuncs::Window shortOf = { 0, 120, 40, (int)x0 - 9, 80 }; // 9 pixels short of it: not over
     PmdFuncs::Window touch = { 0, 120, 40, (int)x0 - 7, 80 }; // within 8: over
     PmdFuncs::Window w1[] = { menu, help };
     assert(!PmdFuncs::Covers(w1, 2, engine, x0, y0, x1, y1));
     PmdFuncs::Window w2[] = { menu, stairs };
     assert(PmdFuncs::Covers(w2, 2, engine, x0, y0, x1, y1));
-    assert(!PmdFuncs::Covers(&near, 1, engine, x0, y0, x1, y1));
+    assert(!PmdFuncs::Covers(&shortOf, 1, engine, x0, y0, x1, y1));
     assert(PmdFuncs::Covers(&touch, 1, engine, x0, y0, x1, y1));
     assert(!PmdFuncs::Covers(w2, 0, engine, x0, y0, x1, y1));
     {
@@ -141,6 +142,48 @@ int main(int argc, char** argv)
         assert(falls == 0 && a == 255);
         // The world beside the screen stays across these frames: the main screen never slides.
         assert(gc.Slide() == 0);
+    }
+
+    // ---- the panel's cover from the game's window list in RAM: the large screen's engine's windows ----
+    {
+        std::vector<uint8_t> ram(0x400000, 0);
+        const uint32_t mask = (uint32_t)ram.size() - 1;
+        auto window = [&](int slot, int engineOf, int tx, int ty, int tw, int th) {
+            uint8_t* w = ram.data() + ((PmdFuncs::kWindowList + slot * PmdFuncs::kWindowSize) & mask);
+            const uint32_t update = 0x02001000;
+            memcpy(w, &update, 4);
+            w[4] = (uint8_t)tx; w[5] = (uint8_t)ty; w[6] = (uint8_t)tw; w[7] = (uint8_t)th; w[8] = (uint8_t)engineOf;
+            w[0xB6] = 1;
+        };
+        window(0, 1, 11, 4, 19, 11); // a window on engine B, reaching the panel's place (x 88-240, y 32-120)
+        std::vector<uint32_t> floor(256 * 192, 0x8C6A3C);
+        assert(PmdFuncs::PanelCovered(ram.data(), mask, 1, floor.data(), x0, y0, x1, y1));  // under the panel
+        assert(!PmdFuncs::PanelCovered(ram.data(), mask, 0, floor.data(), x0, y0, x1, y1)); // on the other screen
+        // The personality test: the screen with the windows is large; with none, the one shown unless blank.
+        assert(PmdFuncs::LargeNow(PmdFuncs::Quiz, ram.data(), mask, 0, floor.data(), floor.data(), false) == 1);
+        window(1, 0, 2, 2, 10, 4); // and one on the top screen (engine A on top): the top screen wins
+        assert(PmdFuncs::LargeNow(PmdFuncs::Quiz, ram.data(), mask, 0, floor.data(), floor.data(), false) == 0);
+        assert(PmdFuncs::LargeNow(PmdFuncs::Dungeon, ram.data(), mask, 0, nullptr, nullptr, false) == 1);
+        std::vector<uint8_t> none(0x400000, 0);
+        std::vector<uint32_t> black(256 * 192, 0);
+        std::vector<uint32_t> lines(floor);
+        for (int x = 0; x < 256; x++) lines[100 * 256 + x] = 0xF8F8F8; // (an opening line of text: not blank)
+        assert(PmdFuncs::LargeNow(PmdFuncs::Quiz, none.data(), mask, 0, black.data(), lines.data(), false) == 1); // (top blank)
+        assert(PmdFuncs::LargeNow(PmdFuncs::Quiz, none.data(), mask, 0, lines.data(), black.data(), true) == 0);  // (bottom blank)
+    }
+
+    // ---- a new large screen from the mode only after LargeHold::kFrames frames in a row ----
+    {
+        PmdFuncs::LargeHold hold;
+        bool shown = true; // the bottom screen
+        // The top screen asked for 5 frames, then the bottom again: never shown.
+        for (int i = 0; i < 5; i++) assert(hold.Apply(0, false, shown) == true);
+        assert(hold.Apply(1, true, shown) == true);
+        // Asked for kFrames frames in a row: shown on the last of them.
+        for (int i = 1; i < PmdFuncs::LargeHold::kFrames; i++) assert(hold.Apply(0, false, shown) == true);
+        assert(hold.Apply(0, false, shown) == false);
+        // No mode: the activity's choice at once.
+        assert(hold.Apply(-1, false, true) == false);
     }
 
     puts("pmd panel passed");
