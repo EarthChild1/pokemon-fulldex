@@ -9,6 +9,7 @@
 // A small screen that is one picture with nothing on it is shown whole, framed; a blank one not at all.
 #include <algorithm>
 #include <cstdint>
+#include "activity_focus.h"
 #include "merged.h"
 
 class GenericComposer
@@ -64,14 +65,7 @@ public:
         return true;
     }
 
-    static bool Blank(const ScreenImage& s)
-    {
-        if (!s.pixels) return true;
-        const uint32_t c = s.pixels[0] & 0xFFFFFF;
-        for (int i = 1; i < 256 * 192; i++)
-            if ((s.pixels[i] & 0xFFFFFF) != c) return false;
-        return true;
-    }
+    static bool Blank(const ScreenImage& s) { return !s.pixels || ActivityFocus::Blank(s.pixels); }
 
     // The scene for this frame: `big` the screen the game is played on (ActivityFocus or the player).
     // `world`: that screen's world is drawn across the whole view (Scene::wide, wide2d.h: Explorers of
